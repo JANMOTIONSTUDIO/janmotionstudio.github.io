@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Over the Rainbow — darachPhotography × JanMotion Studio</title>
-<meta name="claude:search" content="A one-room virtual screening room in a black-and-white industrial brick space, showing a short dance film on a large screen with the show title and credits painted on the walls. Visitors walk in the browser, watch full screen with sound, and on a phone can place the room in their own space with augmented reality as a tabletop model or a life-size doorway. Includes a link and QR code for sharing.">
+<meta name="claude:search" content="A one-room virtual screening room in a black-and-white industrial brick space, showing a short dance film on a large screen with framed stage photographs on the walls. Visitors walk in the browser, watch full screen with sound, and on a phone can place the room in their own space with augmented reality as a tabletop model or a life-size doorway. Includes a link and QR code for sharing.">
 <meta name="description" content="Over the Rainbow: a short film by JanMotion Studio with darachPhotography, in a virtual screening room you can walk through, or place in your own space with AR.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,6 +12,8 @@
 <style>
   :root{--ink:#f2f2f2;--dim:#8f8f8f;--line:rgba(255,255,255,.24);--coral:#f26d6d;--teal:#5fd0de}
   *{box-sizing:border-box}
+  body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  img,canvas,video{-webkit-user-drag:none;user-drag:none}
   html,body{margin:0;height:100%;background:#000;color:var(--ink);font-family:'IBM Plex Mono',ui-monospace,monospace;overflow:hidden;-webkit-font-smoothing:antialiased}
   button{font:inherit;color:inherit}
   #c{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
@@ -107,7 +109,7 @@
   #arHint.hide{display:none}
   #arView{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:rgba(0,0,0,.88);pointer-events:auto;padding:18px}
   #arView.on{display:flex}
-  #arView img{max-width:92vw;max-height:70vh;box-shadow:0 0 0 6px #e9e9e9}
+  #arView canvas{max-width:92vw;max-height:70vh;box-shadow:0 0 0 6px #e9e9e9}
   #arView .t{font:700 20px/1 'Big Shoulders Display',sans-serif;letter-spacing:.1em;text-transform:uppercase}
   #iosAr{display:none}
 
@@ -158,12 +160,14 @@
       <button class="chip" id="helpBtn" title="How to move" aria-label="Help">?</button>
     </nav>
   </div>
-  <div id="tip">Drag to look · Arrows / WASD to walk · Tap the floor to move · Tap the screen to watch</div>
+  <div id="tip">Drag to look · ◀ ▶ to visit each photograph · Tap the screen to watch the film</div>
   <div class="bottom">
     <div id="caption"><div class="t"></div><div class="s"></div></div>
     <div class="nav">
+      <button class="chip arrow" id="prevBtn" aria-label="Previous">◀</button>
       <button class="chip" id="soundBtn">♪ Sound on</button>
       <button class="chip solid" id="filmBtn">▶ Watch full screen</button>
+      <button class="chip arrow" id="nextBtn" aria-label="Next">▶</button>
     </div>
   </div>
 </div>
@@ -173,7 +177,7 @@
 <div class="overlay" id="lightbox" role="dialog" aria-modal="true" aria-label="Photograph">
   <button class="xbtn" data-close aria-label="Close">✕</button>
   <button class="side" id="lbPrev" aria-label="Previous">◀</button>
-  <figure><img id="lbImg" alt=""><div class="figcap"><div class="t" id="lbTitle"></div><div class="s" id="lbSub"></div></div></figure>
+  <figure><canvas id="lbImg" role="img" aria-label=""></canvas><div class="figcap"><div class="t" id="lbTitle"></div><div class="s" id="lbSub"></div></div></figure>
   <button class="side" id="lbNext" aria-label="Next">▶</button>
 </div>
 
@@ -204,6 +208,8 @@
     <div class="keys">
       <b>Look</b><span>Drag with mouse or finger</span>
       <b>Walk</b><span>Arrow keys or W A S D, or tap the floor</span>
+      <b>Tour</b><span>◀ ▶ step through the film and each photograph</span>
+      <b>View</b><span>Tap a photograph to see it larger</span>
       <b>Watch</b><span>Tap the screen, or “Watch full screen”, to see the film with sound</span>
       <b>Sound</b><span>“Sound on” plays the film’s sound in the room</span>
       <b>AR</b><span>On a phone, “View in your space” puts the exhibition in your room: as a <b>tabletop</b> model, or <b>life-size</b> through a doorway you can walk through</span>
@@ -219,7 +225,7 @@
     <button class="chip" data-mode="life">Life-size doorway</button>
   </div>
   <div id="arHint">Move your phone slowly to find the floor, then tap to place the screening room</div>
-  <div id="arView"><img id="arImg" alt=""><div class="t" id="arTitle"></div><button class="chip" id="arViewClose">Close</button></div>
+  <div id="arView"><canvas id="arImg" role="img"></canvas><div class="t" id="arTitle"></div><button class="chip" id="arViewClose">Close</button></div>
   <div class="bar b">
     <button class="chip" id="arMove">↺ Move</button>
     <button class="chip" id="arSmaller">−</button>
@@ -246,8 +252,9 @@ const SITE_URL = 'https://janmotionstudio.github.io/over-the-rainbow/';
 const FILM = { src:'videos/over-the-rainbow.mp4', poster:'images/film-poster.jpg', title:'Over the Rainbow' };
 // 20 photographs, hung in order around the room: 1–6 left wall, 7–10 far wall (beside the screen), 11–16 right wall, 17–20 entrance wall.
 // Each: { src:'images/photo-01.jpg', title:'…' }. Leave src out for a placeholder (aspect = width / height).
-// For now the room shows the film only. Photographs can be added here later.
-const PHOTOS = [];
+// Photographs by darachPhotography, hung in order: 1–3 left wall, 4–5 either side of the screen, 6–8 right wall.
+// Web-size copies (1600 px) — the originals are never put online.
+const PHOTOS = Array.from({ length:8 }, (_, i) => ({ src:`images/photo-${String(i+1).padStart(2,'0')}.jpg` }));
 
 /* =========================================================
    Setup
@@ -405,11 +412,10 @@ let floorMesh, screenMesh, filmTex, filmVideo = null, dust, portalMask, IMGS = {
 const tour = []; // stops: [start, film, photo 1 … photo 20]
 
 function photoSlots(){
-  const S=[];
-  for(let i=0;i<6;i++) S.push({ x:-W/2+.02, y:1.85, z:-2.3-i*2.3, ry: Math.PI/2, maxW:1.9, maxH:1.4 });
-  [[-4.6,3.55],[-4.6,1.75],[4.6,3.55],[4.6,1.75]].forEach(([x,y])=>S.push({ x, y, z:-L+.02, ry:0, maxW:1.9, maxH:1.2, column:{ y:2.75, h:4.6, w:2.2 } }));
-  for(let i=0;i<6;i++) S.push({ x:W/2-.02, y:1.85, z:-2.3-(5-i)*2.3, ry:-Math.PI/2, maxW:1.9, maxH:1.4 });
-  [4.8,2.7,-2.7,-4.8].forEach(x=>S.push({ x, y:1.85, z:-.02, ry:Math.PI, maxW:1.7, maxH:1.4 }));
+  const S=[], zs=[-2.4,-5.3,-8.2];
+  zs.forEach(z=>S.push({ x:-W/2+.02, y:1.95, z, ry:Math.PI/2, maxW:2.4, maxH:1.6 }));
+  [-4.35,4.35].forEach(x=>S.push({ x, y:2.75, z:-L+.02, ry:0, maxW:1.75, maxH:1.4, column:{ y:2.75, h:3.8, w:2.0, f:.85 } }));
+  [...zs].reverse().forEach(z=>S.push({ x:W/2-.02, y:1.95, z, ry:-Math.PI/2, maxW:2.4, maxH:1.6 }));
   return S;
 }
 
@@ -514,29 +520,6 @@ function buildWorld(){
   const lockPool=add(new THREE.Mesh(new THREE.PlaneGeometry(9,4), new THREE.MeshBasicMaterial({ map:glowTex, transparent:true, opacity:.25, blending:THREE.AdditiveBlending, depthWrite:false, toneMapped:false })));
   lockPool.rotation.y=Math.PI; lockPool.position.set(0,4.3,-.02);
 
-  // painted lettering on the side walls
-  const paint=(lines)=>canvasTex(2048,1024,(g,w,h)=>{
-    const r=rng(5); g.textAlign='left'; g.textBaseline='alphabetic';
-    lines.forEach(([txt,font,y,col])=>{ g.fillStyle=col||'#ededed'; let f=font, px=parseInt(font.match(/(\d+)px/)[1]);
-      g.font=f; while(g.measureText(txt).width>w-80 && px>20){ px-=6; f=font.replace(/\d+px/,px+'px'); g.font=f; } g.fillText(txt,40,y); });
-    g.globalCompositeOperation='destination-out';
-    for(let k=0;k<2600;k++){ g.fillStyle=`rgba(0,0,0,${.3+r()*.7})`; g.fillRect(r()*w,r()*h,1+r()*5,1+r()*3); }
-  });
-  const leftT=paint([['OVER THE','900 300px "Big Shoulders Stencil Display"',330],['RAINBOW','900 300px "Big Shoulders Stencil Display"',640],
-    ['CORRIB DANCE ACADEMY','500 64px "IBM Plex Mono"',790,'#bdbdbd'],['TOWN HALL THEATRE · DECEMBER 2026','400 50px "IBM Plex Mono"',880,'#9a9a9a']]);
-  const rightT=paint([['A FILM BY','500 64px "IBM Plex Mono"',200,'#bdbdbd'],['JANMOTION STUDIO','900 210px "Big Shoulders Stencil Display"',420],
-    ['WITH','500 64px "IBM Plex Mono"',600,'#bdbdbd'],['DARACHPHOTOGRAPHY','900 210px "Big Shoulders Stencil Display"',820]]);
-  [[leftT,-W/2+.03,Math.PI/2],[rightT,W/2-.03,-Math.PI/2]].forEach(([tx,x,ry])=>{
-    const m=add(new THREE.Mesh(new THREE.PlaneGeometry(7.2,3.6),new THREE.MeshBasicMaterial({ map:tx, transparent:true, color:0xdedede, toneMapped:false })));
-    m.position.set(x,2.3,-L/2-.3); m.rotation.y=ry;
-    const pool=add(new THREE.Mesh(new THREE.PlaneGeometry(10,5.4),new THREE.MeshBasicMaterial({ map:glowTex, transparent:true, opacity:.28, blending:THREE.AdditiveBlending, depthWrite:false, toneMapped:false })));
-    pool.position.set(x+(x<0?.01:-.01),2.7,-L/2-.3); pool.rotation.y=ry;
-    [-2.6,0,2.6].forEach(dz=>{ const fx=new THREE.Vector3(x+(x<0?2:-2),H-.62,-L/2-.3+dz);
-      const hs=add(new THREE.Mesh(new THREE.CylinderGeometry(.06,.1,.26,16,1,true).rotateX(Math.PI/2),darkSteel),roof); hs.position.copy(fx); hs.lookAt(new THREE.Vector3(x,2.7,fx.z));
-      const b=new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTex, blending:THREE.AdditiveBlending, depthWrite:false, toneMapped:false })); b.scale.setScalar(.38);
-      b.position.copy(new THREE.Vector3(0,0,.14).applyQuaternion(hs.quaternion).add(fx)); roof.add(b); });
-  });
-
   // photographs
   const frameMat=new THREE.MeshStandardMaterial({ color:0x0a0a0a, roughness:.45, metalness:.4 });
   const matMat=new THREE.MeshBasicMaterial({ color:0xdcdcdc });
@@ -546,11 +529,11 @@ function buildWorld(){
   const housingG=new THREE.CylinderGeometry(.06,.1,.26,16,1,true); housingG.rotateX(Math.PI/2);
   const slots=photoSlots();
   PHOTOS.forEach((p,i)=>{
-    p.idx=i; p.title=p.title||`Photograph · ${pad(i+1)}`;
+    p.idx=i; p.title=p.title||`${SHOW.title} · ${pad(i+1)}`;
     const sl=slots[i]; if(!sl) return;
     let tex;
-    if(p.img){ tex=new THREE.Texture(p.img); tex.needsUpdate=true; tex.colorSpace=THREE.SRGBColorSpace; p.aspect=p.img.naturalWidth/p.img.naturalHeight; p.full=p.src; }
-    else { tex=placeholderTex(p); p.full=tex.userData.canvas.toDataURL('image/jpeg',.9); }
+    if(p.img){ tex=new THREE.Texture(p.img); tex.needsUpdate=true; tex.colorSpace=THREE.SRGBColorSpace; p.aspect=p.img.naturalWidth/p.img.naturalHeight; }
+    else { tex=placeholderTex(p); }
     tex.anisotropy=MAX_ANISO; p.tex=tex;
     let h=sl.maxH, w=h*p.aspect; if(w>sl.maxW){ w=sl.maxW; h=w/p.aspect; }
     p.w=w; p.h=h;
@@ -611,7 +594,7 @@ function stopOf(i){
   if(t.kind==='film') return fitStop(screenMesh, 6.3, 3.6);
   const col=t.p.slot.column;
   if(col){ // stacked pair on the far wall: stand nearer the middle of the room and look across at the column
-    const st=fitStop(t.p.group, col.w, col.h, col.y), cx=t.p.group.position.x*.75, dx=t.p.group.position.x-cx, dz=t.p.group.position.z-st.z;
+    const st=fitStop(t.p.group, col.w, col.h, col.y), cx=t.p.group.position.x*(col.f ?? .75), dx=t.p.group.position.x-cx, dz=t.p.group.position.z-st.z;
     return { x:cx, z:st.z, yaw:Math.atan2(-dx,-dz), pitch:st.pitch };
   }
   return fitStop(t.p.group, t.p.w+.3, t.p.h+.3);
@@ -621,17 +604,20 @@ function go(i){
   const t=tour[cur];
   if(t.kind==='start') setCaption(SHOW.title, 'JanMotion Studio × darachPhotography');
   else if(t.kind==='film') setCaption(FILM.title, 'A film by JanMotion Studio · tap the screen to watch with sound');
-  else setCaption(t.p.title, `${pad(t.p.idx+1)} / ${PHOTOS.length} · tap to view`);
+  else setCaption(t.p.title, `Photograph ${t.p.idx+1} of ${PHOTOS.length} · darachPhotography`);
 }
 function setCaption(t,s){ $('caption').querySelector('.t').textContent=t; $('caption').querySelector('.s').textContent=s; }
 function constrain(p){ p.x=THREE.MathUtils.clamp(p.x,-W/2+.8,W/2-.8); p.z=THREE.MathUtils.clamp(p.z,-L+.9,-.8); return p; }
 
 $('filmBtn').onclick=()=>openFilm();
+$('prevBtn').onclick=()=>go(cur-1); $('nextBtn').onclick=()=>go(cur+1);
 function updateSound(){ $('soundBtn').textContent = filmVideo && !filmVideo.muted ? '♪ Sound off' : '♪ Sound on'; $('soundBtn').classList.toggle('active', !!filmVideo && !filmVideo.muted); }
 $('soundBtn').onclick=()=>{ if(!filmVideo) return; filmVideo.muted=!filmVideo.muted; filmVideo.play().catch(()=>{}); updateSound(); };
 
 const keys=new Set();
 const overlayOpen=()=>document.querySelector('.overlay.open');
+// no right-click / long-press save menus, no dragging images out
+addEventListener('contextmenu',e=>e.preventDefault()); addEventListener('dragstart',e=>e.preventDefault());
 addEventListener('keydown',e=>{
   if(e.key==='Escape'){ closeOverlays(); return; }
   if($('lightbox').classList.contains('open')){ if(e.key==='ArrowRight') lbStep(1); if(e.key==='ArrowLeft') lbStep(-1); return; }
@@ -669,12 +655,19 @@ function openOverlay(id){ closeOverlays(); $(id).classList.add('open'); keys.cle
 function closeOverlays(){ document.querySelectorAll('.overlay.open').forEach(o=>o.classList.remove('open')); const v=$('vidWrap').querySelector('video'); if(v) v.pause(); }
 document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o||e.target.hasAttribute('data-close')) closeOverlays(); }));
 let lbIdx=0;
-function openLightbox(i){ lbIdx=(i+PHOTOS.length)%PHOTOS.length; const p=PHOTOS[lbIdx]; $('lbImg').src=p.full; $('lbImg').alt=p.title; $('lbTitle').textContent=p.title; $('lbSub').textContent=`${pad(lbIdx+1)} / ${PHOTOS.length} · darachPhotography`; openOverlay('lightbox'); }
+// draw a photo onto a canvas at screen size (no image file to long-press or right-click save)
+function paintPhoto(cv, p, maxW, maxH){
+  const src=p.img||p.tex.userData.canvas, ar=(src.naturalWidth||src.width)/(src.naturalHeight||src.height);
+  let w=maxW, h=w/ar; if(h>maxH){ h=maxH; w=h*ar; }
+  const d=Math.min(devicePixelRatio||1,2); cv.width=Math.round(w*d); cv.height=Math.round(h*d); cv.style.width=w+'px'; cv.style.height=h+'px';
+  cv.getContext('2d').drawImage(src,0,0,cv.width,cv.height); cv.setAttribute('aria-label',p.title);
+}
+function openLightbox(i){ lbIdx=(i+PHOTOS.length)%PHOTOS.length; const p=PHOTOS[lbIdx]; paintPhoto($('lbImg'),p,Math.min(innerWidth*.9,1400),innerHeight*.72); $('lbTitle').textContent=p.title; $('lbSub').textContent=`${pad(lbIdx+1)} / ${PHOTOS.length} · darachPhotography`; openOverlay('lightbox'); }
 function lbStep(d){ openLightbox(lbIdx+d); go(lbIdx+2); $('lightbox').classList.add('open'); }
 $('lbPrev').onclick=e=>{ e.stopPropagation(); lbStep(-1); }; $('lbNext').onclick=e=>{ e.stopPropagation(); lbStep(1); };
 function openFilm(){
   const wrap=$('vidWrap'); wrap.innerHTML='';
-  if(FILM.src){ if(filmVideo){ filmVideo.muted=true; updateSound(); } const v=document.createElement('video'); v.src=FILM.src; if(FILM.poster) v.poster=FILM.poster; v.controls=true; v.playsInline=true; v.autoplay=true; wrap.appendChild(v); }
+  if(FILM.src){ if(filmVideo){ filmVideo.muted=true; updateSound(); } const v=document.createElement('video'); v.src=FILM.src; if(FILM.poster) v.poster=FILM.poster; v.controls=true; v.playsInline=true; v.autoplay=true; v.setAttribute('controlsList','nodownload noplaybackrate'); v.disablePictureInPicture=true; wrap.appendChild(v); }
   else wrap.innerHTML='<div class="ph">JanMotion Studio’s film will play here<br>with sound, full screen</div>';
   openOverlay('film');
 }
@@ -774,7 +767,7 @@ arCtrl.addEventListener('select',()=>{
   ray.ray.origin.setFromMatrixPosition(arCtrl.matrixWorld); ray.ray.direction.set(0,0,-1).applyMatrix4(tmpM);
   const hit=ray.intersectObjects(clickables.filter(o=>!o.userData.floor),false)[0]; if(!hit) return;
   const u=hit.object.userData;
-  if(u.photo){ $('arImg').src=u.photo.full; $('arTitle').textContent=u.photo.title; $('arView').classList.add('on'); }
+  if(u.photo){ paintPhoto($('arImg'),u.photo,innerWidth*.9,innerHeight*.68); $('arTitle').textContent=u.photo.title; $('arView').classList.add('on'); }
   else if(u.film && filmVideo){ filmVideo.muted=!filmVideo.muted; filmVideo.play().catch(()=>{}); $('arSound').classList.toggle('active',!filmVideo.muted); }
 });
 
@@ -825,7 +818,7 @@ async function boot(){
 enterBtn.onclick=()=>{
   entered=true; $('entrance').classList.add('gone'); $('hud').classList.add('on');
   if(filmVideo) filmVideo.play().catch(()=>{});
-  go(0); flyTo(tour[0].stop, 2.6); setTimeout(()=>{ if(cur===0&&!anim) go(1); }, 3200); canvas.focus();
+  go(0); flyTo(tour[0].stop, 2.6); canvas.focus();
   setTimeout(()=>$('tip').classList.add('hide'),9000);
 };
 
