@@ -493,13 +493,16 @@ function buildWorld(){
 
   // the film screen
   if(FILM.src){
-    filmVideo=document.createElement('video'); filmVideo.src=FILM.src; filmVideo.crossOrigin='anonymous'; filmVideo.loop=true; filmVideo.muted=true; filmVideo.playsInline=true; filmVideo.setAttribute('playsinline',''); filmVideo.preload='auto';
-    filmVideo.play().catch(()=>{});
+    filmVideo=document.createElement('video'); filmVideo.src=FILM.src; filmVideo.crossOrigin='anonymous'; filmVideo.loop=true; filmVideo.muted=true; filmVideo.playsInline=true; filmVideo.setAttribute('playsinline',''); filmVideo.preload='none'; // the film downloads only once a visitor steps inside
     filmTex=new THREE.VideoTexture(filmVideo); filmTex.colorSpace=THREE.SRGBColorSpace;
   } else { drawFilmPlaceholder(0); filmTex=new THREE.CanvasTexture(filmCanvas); filmTex.colorSpace=THREE.SRGBColorSpace; }
   const SW=6.0, SH=SW*9/16, SY=2.75;
   const sFrame=add(new THREE.Mesh(new THREE.BoxGeometry(SW+.3,SH+.3,.12),darkSteel)); sFrame.position.set(0,SY,-L+.06);
-  screenMesh=add(new THREE.Mesh(new THREE.PlaneGeometry(SW,SH), new THREE.MeshBasicMaterial({ map:filmTex, toneMapped:false }))); screenMesh.position.set(0,SY,-L+.125);
+  // show the poster on the screen until the film starts playing
+  let screenStartTex=filmTex;
+  if(FILM.src && FILM.poster){ screenStartTex=new THREE.TextureLoader().load(FILM.poster); screenStartTex.colorSpace=THREE.SRGBColorSpace;
+    filmVideo.addEventListener('playing',()=>{ if(screenMesh){ screenMesh.material.map=filmTex; screenMesh.material.needsUpdate=true; } },{once:true}); }
+  screenMesh=add(new THREE.Mesh(new THREE.PlaneGeometry(SW,SH), new THREE.MeshBasicMaterial({ map:screenStartTex, toneMapped:false }))); screenMesh.position.set(0,SY,-L+.125);
   screenMesh.userData.film=true; clickables.push(screenMesh);
   const scrGlow=add(new THREE.Mesh(new THREE.PlaneGeometry(SW+4,SH+3), new THREE.MeshBasicMaterial({ map:glowTex, color:0x9fdbe6, transparent:true, opacity:.22, blending:THREE.AdditiveBlending, depthWrite:false, toneMapped:false }))); scrGlow.position.set(0,SY,-L+.01);
   const flGlow=add(new THREE.Mesh(new THREE.PlaneGeometry(7,5), new THREE.MeshBasicMaterial({ map:glowTex, color:0x9fdbe6, transparent:true, opacity:.14, blending:THREE.AdditiveBlending, depthWrite:false, toneMapped:false }))); flGlow.rotation.x=-Math.PI/2; flGlow.position.set(0,.015,-L+2.2);
